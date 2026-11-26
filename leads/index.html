@@ -93,11 +93,16 @@ entrepreneur life story podcast</textarea>
       </div>
       <label for="fit">Words that add points <span class="hint">(comma separated)</span></label>
       <input id="fit" type="text" value="podcast, host, episode, founder, ceo, startup, entrepreneur, business, marketing, agency">
-      <label class="check"><input id="podOnly" type="checkbox" checked> Podcasts only (long interview episodes)</label>
+      <label for="target">Stop after this many new leads</label>
+      <input id="target" type="number" value="25" min="1" inputmode="numeric">
+      <label class="check"><input id="autoT" type="checkbox" checked> Discover new topics from the podcasts it finds</label>
+      <label class="check" style="margin-top:8px"><input id="podOnly" type="checkbox" checked> Podcasts only (long interview episodes)</label>
       <label class="check" style="margin-top:8px"><input id="onlyLi" type="checkbox"> Only keep channels with LinkedIn</label>
       <button class="primary" id="go">Find leads</button>
       <div class="bar" aria-hidden="true"><i id="prog"></i></div>
       <div id="log" role="status" aria-live="polite">Ready to search.</div>
+      <p class="hint" id="mem" style="margin:8px 0 0"></p>
+      <button id="forget" style="margin-top:10px;font-size:14px;min-height:36px">Reset search memory</button>
     </section>
 
     <section class="card" aria-labelledby="h-key">
@@ -114,7 +119,7 @@ entrepreneur life story podcast</textarea>
         </ol>
       </details>
       <p class="hint" style="margin-top:14px">Google gives you a free daily quota: about 60–80 topic searches. If it runs out, the tool keeps what it has and you continue tomorrow. Channels you've already seen are never repeated.</p>
-      <p class="hint" id="quota">Quota used this session: 0 / 10,000</p>
+      <p class="hint" id="quota">YouTube quota used today: 0 / 10,000</p>
 
       <h2 style="margin-top:26px">3. LinkedIn finder key</h2>
       <label for="skey">Serper.dev key <span class="hint">(finds LinkedIn profiles through Google)</span></label>
@@ -161,24 +166,29 @@ entrepreneur life story podcast</textarea>
 const $ = id => document.getElementById(id);
 const API = "https://www.googleapis.com/youtube/v3/";
 const BUDGET = 9500;
+const showQuota = () => { const el = document.getElementById("quota"); if (el) el.textContent = `YouTube quota used today: ${used.toLocaleString("en-US")} / 10,000 (resets at 9:00 Spain time)`; };
 const store = {
   get(k, d){ try{ const v = localStorage.getItem("ytl_"+k); return v==null ? d : JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem("ytl_"+k, JSON.stringify(v)); }catch(e){} }
 };
 let leads = store.get("leads", []);
 let seen = new Set(store.get("seen", []));
-let used = 0;
+const ptDay = () => new Date().toLocaleDateString("en-CA",{timeZone:"America/Los_Angeles"});
+let q0 = store.get("quotaDay", {day:"", used:0});
+let used = q0.day === ptDay() ? q0.used : 0;
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = n => Number(n||0).toLocaleString("en-US");
 
 // remember inputs
-for (const id of ["ex","kw","minS","maxS","fit","key","skey"]) {
+for (const id of ["ex","kw","minS","maxS","fit","key","skey","target"]) {
   const v = store.get("in_"+id, null); if (v != null) $(id).value = v;
   $(id).addEventListener("input", () => store.set("in_"+id, $(id).value));
 }
 $("onlyLi").checked = store.get("in_onlyLi", false);
 $("podOnly").checked = store.get("in_podOnly", true);
+$("autoT").checked = store.get("in_autoT", true);
+$("autoT").addEventListener("change", () => store.set("in_autoT", $("autoT").checked));
 $("podOnly").addEventListener("change", () => store.set("in_podOnly", $("podOnly").checked));
 $("onlyLi").addEventListener("change", () => store.set("in_onlyLi", $("onlyLi").checked));
 if (!$("key").value) $("howto").open = true;
@@ -226,7 +236,8 @@ async function api(ep, params, cost=1){
   let r;
   try { r = await fetch(url); }
   catch(e){ throw new Error("Couldn't connect to YouTube. Check your internet connection and open this file in Chrome."); }
-  used += cost; $("quota").textContent = `Quota used this session: ${fmt(used)} / 10,000`;
+  if (q0.day !== ptDay()){ q0 = {day:ptDay(), used:0}; used = 0; }
+  used += cost; q0 = {day:ptDay(), used}; store.set("quotaDay", q0); showQuota();
   if (r.ok) return r.json();
   const t = await r.text();
   if (r.status === 403 && /quota/i.test(t)) throw new Quota("cupo");
@@ -313,97 +324,161 @@ function score(L, fit){
 
 // ---------- run ----------
 const log = (m, cls) => { $("log").innerHTML = cls ? `<span class="${cls}">${esc(m)}</span>` : esc(m); };
-const prog = p => $("prog").style.width = Math.round(p*100)+"%";
+const prog = p => $("prog").style.width = Math.round(Math.min(1,p)*100)+"%";
+
+// Search memory: which topic/time-window/order/page has already been searched, so no search is ever repeated
+let qstate = store.get("qstate", {});
+let autoTopics = store.get("autoTopics", []);
+const DAY = 864e5;
+const WINDOWS = [[0,30],[30,90],[90,180],[180,365],[365,730]];
+const ORDERS = ["relevance","viewCount","date"];
+const MAX_PAGES = 3;
+function userTopics(){ return $("kw").value.split("\n").map(s=>s.trim()).filter(Boolean); }
+function allTopics(){
+  const u = userTopics(), low = new Set(u.map(t=>t.toLowerCase()));
+  return u.concat($("autoT").checked ? autoTopics.filter(t=>!low.has(t.toLowerCase())) : []);
+}
+function nextQuery(){
+  const topics = allTopics();
+  for (let w=0; w<WINDOWS.length; w++) for (const order of ORDERS) for (const t of topics){
+    const key = `${t.toLowerCase()}|${w}|${order}|${$("podOnly").checked?"long":"any"}`;
+    const st = qstate[key];
+    // the most recent window refreshes every 7 days, so new episodes keep being found
+    if (st && w===0 && Date.now()-st.ts > 7*DAY){ delete qstate[key]; }
+    if (!qstate[key] || !qstate[key].done) return {key, t, w, order, st: qstate[key] || {pages:0}};
+  }
+  return null;
+}
+function memoryLine(){
+  const done = Object.values(qstate).reduce((a,s)=>a+(s.pages||0),0);
+  $("mem").textContent = `Memory: ${fmt(seen.size)} channels already checked (never checked again) · ${fmt(done)} searches done (never repeated) · ${autoTopics.length} topics discovered`;
+}
+
+async function checkChannels(ids, fit, minS, maxS, tagBag, onLead){
+  let chans = [];
+  for (let i=0;i<ids.length;i+=50){
+    const r = await api("channels", {part:"snippet,statistics,contentDetails", id:ids.slice(i,i+50).join(",")});
+    for (const c of r.items||[]){
+      const subs = c.statistics.hiddenSubscriberCount ? 0 : +c.statistics.subscriberCount||0;
+      if (subs >= minS && subs <= maxS) chans.push(c); else seen.add(c.id);
+    }
+  }
+  const work = async c => {
+    let vids = [];
+    const up = c.contentDetails?.relatedPlaylists?.uploads;
+    if (up){
+      try{
+        const pl = await api("playlistItems", {part:"contentDetails", playlistId:up, maxResults:15});
+        const vidIds = (pl.items||[]).map(x=>x.contentDetails.videoId);
+        if (vidIds.length) vids = (await api("videos", {part:"snippet,statistics,contentDetails", id:vidIds.join(",")})).items||[];
+      }catch(e){ if (e instanceof Quota) throw e; }
+    }
+    const mins = vids.map(v=>isoMin(v.contentDetails?.duration)).filter(m=>m>0).sort((a,b)=>a-b);
+    const medMin = mins.length ? mins[Math.floor(mins.length/2)] : 0;
+    const sigShare = vids.length ? vids.filter(v=>POD_RX.test(v.snippet.title+" "+String(v.snippet.description).slice(0,400))).length / vids.length : 0;
+    let ytPodcast = false;
+    if ($("podOnly").checked && medMin >= 15){
+      try{
+        const pls = await api("playlists", {part:"status,snippet", channelId:c.id, maxResults:50});
+        ytPodcast = (pls.items||[]).some(p => p.status?.podcastStatus === "enabled");
+      }catch(e){ if (e instanceof Quota) throw e; }
+    }
+    const chanPod = /podcast/i.test(c.snippet.title+" "+c.snippet.description);
+    const isPod = ytPodcast || (medMin >= 20 && (sigShare >= 0.4 || chanPod)) || (medMin >= 30 && sigShare >= 0.2);
+    seen.add(c.id);
+    if ($("podOnly").checked && !isPod) return;
+    const now = Date.now();
+    const dates = vids.map(v=>Date.parse(v.snippet.publishedAt)).sort((a,b)=>b-a);
+    const views = vids.map(v=>+v.statistics?.viewCount||0);
+    const subs = +c.statistics.subscriberCount||0;
+    const avg = views.length ? Math.round(views.reduce((a,b)=>a+b,0)/views.length) : 0;
+    const L = {
+      id:c.id, name:c.snippet.title, handle:c.snippet.customUrl||"", country:c.snippet.country||"",
+      desc:c.snippet.description||"", subs,
+      lastDays: dates.length ? Math.floor((now-dates[0])/DAY) : null,
+      perMonth: dates.filter(d=>now-d<=30*DAY).length,
+      avg, vps: subs ? Math.round(avg/subs*1000)/1000 : null,
+      latest: vids[0] ? {t:vids[0].snippet.title, id:vids[0].id} : null,
+      isPod, ytPodcast, medMin: Math.round(medMin),
+      c: contacts([c.snippet.description, ...vids.map(v=>v.snippet.description)]),
+      date: new Date().toISOString().slice(0,10)
+    };
+    L.host = personLike(c.snippet.title) ? c.snippet.title.trim() : hostName([c.snippet.description, ...vids.map(v=>v.snippet.description)]);
+    score(L, fit);
+    if (L.score >= 20 && !L.c.linkedin.length && $("autoLi").checked && $("skey").value.trim() && !serperDead){
+      try { await findLinkedIn(L, L.host); L.liChecked = true; score(L, fit); }
+      catch(e){ log(e.message, "err"); }
+    }
+    if (L.score >= 20 && (!$("onlyLi").checked || hasLi(L))){
+      L.desc = L.desc.slice(0,300); onLead(L);
+      // learn new topics from good podcasts
+      if (L.isPod && L.score >= 45){
+        const skip = tokens(L.name);
+        const here = new Set();
+        for (const v of vids) for (const tg of v.snippet.tags||[]){
+          const k = normTxt(tg);
+          if (!k || here.has(k) || k.split(" ").length > 4 || k.length < 4) continue;
+          if (!tokens(k).length || tokens(k).some(w=>skip.some(x=>x.startsWith(w)||w.startsWith(x)))) continue;
+          if (/\b(news|today|live|20\d\d|youtube|shorts?|full episode|episode)\b/.test(k)) continue;
+          here.add(k); tagBag.set(k, (tagBag.get(k)||0) + 1);
+        }
+      }
+    }
+  };
+  for (let i=0;i<chans.length;i+=3) await Promise.all(chans.slice(i,i+3).map(work));
+}
 
 async function run(){
-  const kws = $("kw").value.split("\n").map(s=>s.trim()).filter(Boolean);
   const minS = +$("minS").value||0, maxS = +$("maxS").value||1e12;
   const fit = $("fit").value.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const target = Math.max(1, +$("target").value||25);
   if (!$("key").value.trim()){ log("Paste your YouTube key first (box 2).","err"); $("howto").open = true; $("key").focus(); return; }
-  if (!kws.length){ log("Add at least one video topic.","err"); return; }
+  if (!userTopics().length){ log("Add at least one search topic.","err"); return; }
   $("go").disabled = true; prog(0);
-  const after = new Date(Date.now()-60*864e5).toISOString().replace(/\.\d+Z$/,"Z");
-  let found = [], added = 0, stopped = false;
+  let added = 0, searches = 0, emptyStreak = 0;
+  const tagBag = new Map();
   try {
-    for (let i=0;i<kws.length;i++){
-      log(`Searching "${kws[i]}" (${i+1}/${kws.length})…`);
-      const r = await api("search", Object.assign({part:"snippet", q:kws[i], type:"video", maxResults:50, publishedAfter:after}, $("podOnly").checked ? {videoDuration:"long"} : {}), 100);
-      for (const it of r.items||[]){ const id = it.snippet.channelId; if (!seen.has(id) && !found.includes(id)) found.push(id); }
-      prog((i+1)/kws.length*.3);
+    while (added < target){
+      const q = nextQuery();
+      if (!q){ log(`Every topic has been fully searched. Add new topics (or paste more example podcasts) to find more. ${added} new leads this run.`); break; }
+      const win = WINDOWS[q.w];
+      const params = {part:"snippet", q:q.t, type:"video", maxResults:50, order:q.order,
+        publishedAfter: new Date(Date.now()-win[1]*DAY).toISOString().replace(/\.\d+Z$/,"Z")};
+      if (win[0] > 0) params.publishedBefore = new Date(Date.now()-win[0]*DAY).toISOString().replace(/\.\d+Z$/,"Z");
+      if ($("podOnly").checked) params.videoDuration = "long";
+      if (q.st.token) params.pageToken = q.st.token;
+      log(`Searching "${q.t}" · ${win[0]}–${win[1]} days ago · ${q.order} · page ${q.st.pages+1} · ${added}/${target} new leads`);
+      let r;
+      try { r = await api("search", params, 100); }
+      catch(e){ if (!(e instanceof Quota) && q.st.token){ qstate[q.key] = {pages:q.st.pages, done:true, ts:Date.now()}; continue; } throw e; }
+      searches++;
+      const pages = q.st.pages + 1;
+      const ids = [];
+      for (const it of r.items||[]){ const id = it.snippet.channelId; if (!seen.has(id) && !ids.includes(id)) ids.push(id); }
+      // a page with almost nothing new means this search is exhausted: stop paging it
+      qstate[q.key] = {token: r.nextPageToken||"", pages, ts: q.st.ts || Date.now(),
+        done: !r.nextPageToken || pages >= MAX_PAGES || ids.length < 3};
+      store.set("qstate", qstate);
+      emptyStreak = ids.length ? 0 : emptyStreak + 1;
+      if (ids.length) await checkChannels(ids, fit, minS, maxS, tagBag, L => { leads.push(L); added++; });
+      store.set("seen", [...seen]); store.set("leads", leads);
+      prog(added/target); memoryLine(); render();
     }
-    log(`${found.length} new channels. Checking each one…`);
-    let chans = [];
-    for (let i=0;i<found.length;i+=50){
-      const r = await api("channels", {part:"snippet,statistics,contentDetails", id:found.slice(i,i+50).join(",")});
-      for (const c of r.items||[]){
-        const subs = c.statistics.hiddenSubscriberCount ? 0 : +c.statistics.subscriberCount||0;
-        if (subs >= minS && subs <= maxS) chans.push(c);
-      }
-    }
-    let done = 0;
-    const work = async c => {
-      let vids = [];
-      const up = c.contentDetails?.relatedPlaylists?.uploads;
-      if (up){
-        try{
-          const pl = await api("playlistItems", {part:"contentDetails", playlistId:up, maxResults:15});
-          const ids = (pl.items||[]).map(x=>x.contentDetails.videoId);
-          if (ids.length) vids = (await api("videos", {part:"snippet,statistics,contentDetails", id:ids.join(",")})).items||[];
-        }catch(e){ if (e instanceof Quota) throw e; }
-      }
-      // podcast detection
-      const mins = vids.map(v=>isoMin(v.contentDetails?.duration)).filter(m=>m>0).sort((a,b)=>a-b);
-      const medMin = mins.length ? mins[Math.floor(mins.length/2)] : 0;
-      const sigShare = vids.length ? vids.filter(v=>POD_RX.test(v.snippet.title+" "+String(v.snippet.description).slice(0,400))).length / vids.length : 0;
-      let ytPodcast = false;
-      if ($("podOnly").checked && medMin >= 15){
-        try{
-          const pls = await api("playlists", {part:"status,snippet", channelId:c.id, maxResults:50});
-          ytPodcast = (pls.items||[]).some(p => p.status?.podcastStatus === "enabled");
-        }catch(e){ if (e instanceof Quota) throw e; }
-      }
-      const chanPod = /podcast/i.test(c.snippet.title+" "+c.snippet.description);
-      const isPod = ytPodcast || (medMin >= 20 && (sigShare >= 0.4 || chanPod)) || (medMin >= 30 && sigShare >= 0.2);
-      if ($("podOnly").checked && !isPod){ seen.add(c.id); done++; prog(.3 + done/chans.length*.7); log(`Checked ${done}/${chans.length} channels · ${added} new leads`); return; }
-      const now = Date.now();
-      const dates = vids.map(v=>Date.parse(v.snippet.publishedAt)).sort((a,b)=>b-a);
-      const views = vids.map(v=>+v.statistics?.viewCount||0);
-      const subs = +c.statistics.subscriberCount||0;
-      const avg = views.length ? Math.round(views.reduce((a,b)=>a+b,0)/views.length) : 0;
-      const L = {
-        id:c.id, name:c.snippet.title, handle:c.snippet.customUrl||"", country:c.snippet.country||"",
-        desc:c.snippet.description||"", subs,
-        lastDays: dates.length ? Math.floor((now-dates[0])/864e5) : null,
-        perMonth: dates.filter(d=>now-d<=30*864e5).length,
-        avg, vps: subs ? Math.round(avg/subs*1000)/1000 : null,
-        latest: vids[0] ? {t:vids[0].snippet.title, id:vids[0].id} : null,
-        isPod, ytPodcast, medMin: Math.round(medMin),
-        c: contacts([c.snippet.description, ...vids.map(v=>v.snippet.description)]),
-        date: new Date().toISOString().slice(0,10)
-      };
-      L.host = personLike(c.snippet.title) ? c.snippet.title.trim() : hostName([c.snippet.description, ...vids.map(v=>v.snippet.description)]);
-      score(L, fit);
-      if (L.score >= 20 && !L.c.linkedin.length && $("autoLi").checked && $("skey").value.trim() && !serperDead){
-        try { await findLinkedIn(L, L.host); score(L, fit); }
-        catch(e){ log(e.message, "err"); }
-      }
-      seen.add(c.id);
-      if (L.score >= 20 && (!$("onlyLi").checked || hasLi(L))){ L.desc = L.desc.slice(0,300); leads.push(L); added++; }
-      done++; prog(.3 + done/chans.length*.7);
-      log(`Checked ${done}/${chans.length} channels · ${added} new leads`);
-    };
-    for (let i=0;i<chans.length;i+=3) await Promise.all(chans.slice(i,i+3).map(work));
-    found.forEach(id=>seen.add(id));
-    prog(1);
-    if (!serperDead) log(`Done: ${added} new leads from ${chans.length} channels in your subscriber range.`);
+    if (added >= target) log(`Done: ${added} new leads found with ${searches} searches. Click Find leads again to keep going from where it stopped.`);
   } catch(e){
-    stopped = true;
-    if (e instanceof Quota) log(`Today's free quota is used up. ${added} new leads saved; come back tomorrow to continue.`, "err");
+    if (e instanceof Quota) log(`Today's YouTube quota is used up. ${added} new leads saved. Tomorrow it continues exactly where it stopped.`, "err");
     else log(e.message, "err");
   } finally {
+    // add the best new topics learned from the podcasts found
+    if ($("autoT").checked && tagBag.size){
+      const have = new Set(allTopics().map(t=>t.toLowerCase().replace(/ podcast$/,"")));
+      const fresh = [...tagBag.entries()].sort((a,b)=>b[1]-a[1]).map(([k])=>k)
+        .filter(k=>!have.has(k)).slice(0,5).map(k=>/podcast/.test(k)?k:k+" podcast");
+      if (fresh.length){ autoTopics = autoTopics.concat(fresh).slice(-60); store.set("autoTopics", autoTopics); }
+    }
     leads.sort((a,b)=>b.score-a.score);
-    store.set("leads", leads); store.set("seen", [...seen]);
-    render(); $("go").disabled = false;
+    store.set("leads", leads); store.set("seen", [...seen]); store.set("qstate", qstate);
+    memoryLine(); render(); $("go").disabled = false;
   }
 }
 
@@ -522,10 +597,18 @@ $("fill").addEventListener("click", fillMissing);
 let clearArmed = false;
 $("clear").addEventListener("click", () => {
   if (!clearArmed){ clearArmed = true; $("clear").textContent = "Sure? Click again"; setTimeout(()=>{ clearArmed=false; $("clear").textContent="Clear list"; }, 4000); return; }
-  leads = []; seen = new Set(); store.set("leads", []); store.set("seen", []);
-  clearArmed = false; $("clear").textContent = "Clear list"; render(); log("List cleared.");
+  leads = []; store.set("leads", []);
+  clearArmed = false; $("clear").textContent = "Clear list"; render(); log("List cleared. Channels already checked are still remembered, so they won't come back.");
 });
 $("go").addEventListener("click", run);
+let forgetArmed = false;
+$("forget").addEventListener("click", () => {
+  if (!forgetArmed){ forgetArmed = true; $("forget").textContent = "Sure? Old channels and searches will be repeated. Click again"; setTimeout(()=>{ forgetArmed=false; $("forget").textContent="Reset search memory"; }, 5000); return; }
+  seen = new Set(leads.map(L=>L.id)); qstate = {}; autoTopics = [];
+  store.set("seen", [...seen]); store.set("qstate", {}); store.set("autoTopics", []);
+  forgetArmed = false; $("forget").textContent = "Reset search memory"; memoryLine(); log("Search memory reset (your saved leads are kept and still skipped).");
+});
+showQuota(); memoryLine();
 $("csv").addEventListener("click", csv);
 $("q").addEventListener("input", render);
 $("fLi").addEventListener("change", render);
