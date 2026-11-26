@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube Lead Finder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: work tool, clear and calm
+   IDEA: a prospecting panel in YouTube's own look
+   PICTURE: the scored lead table is the hero
+   COLOUR and TYPE: YouTube white/#0f0f0f, grey #f2f2f2 panels, red #ff0000 accent; Roboto
+   LAYOUT: short header, settings in two cards, results full width */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f0f0f);--panel:light-dark(#f2f2f2,#212121);--line:light-dark(#e5e5e5,#3f3f3f);
+  --ink:light-dark(#0f0f0f,#f1f1f1);--mute:light-dark(#606060,#aaaaaa);--blue:#ff0000;--link:light-dark(#065fd4,#3ea6ff);--blue-ink:#fff;
+  --good:light-dark(#0f0f0f,#f1f1f1);--warn:light-dark(#909090,#717171);--bad:light-dark(#cc0000,#ff4e45)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Roboto,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.5vw,48px);line-height:1.05;margin:0 0 8px;font-weight:700;letter-spacing:-.5px;text-wrap:balance}
+h1{display:flex;align-items:center;flex-wrap:wrap}h1 .play{flex:none;display:inline-grid;place-items:center;width:1.25em;height:.9em;background:#ff0000;border-radius:.22em;vertical-align:-.08em;margin-right:.25em}h1 .play::after{content:"";border-left:.3em solid #fff;border-top:.18em solid transparent;border-bottom:.18em solid transparent;margin-left:.06em}
+h2{font-size:22px;margin:0 0 12px;font-weight:600}
+.lead{color:var(--mute);max-width:66ch;margin:0}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:20px;margin-top:22px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+label:first-child{margin-top:0}
+.hint{font-weight:400;color:var(--mute);font-size:13px}
+input[type=text],input[type=password],input[type=number],textarea{width:100%;font:16px Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-height:44px}
+textarea{min-height:130px;resize:vertical}
+input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:1px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.check{display:flex;gap:10px;align-items:center;font-weight:500;margin-top:14px}
+.check input{width:20px;height:20px}
+button{font:500 16px Roboto,Arial,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.primary{font-weight:700;background:var(--blue);border-color:var(--blue);color:var(--blue-ink);width:100%;margin-top:18px;font-size:17px}
+button:disabled{opacity:.55;cursor:wait}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin:14px 0 8px}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+#log{font-size:14px;color:var(--mute);min-height:1.5em}
+.steps{margin:0;padding-left:20px}.steps li{margin:6px 0}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+.stats{display:flex;flex-wrap:wrap;gap:10px 28px;margin:6px 0 16px}
+.stat b{display:block;font-size:30px;line-height:1.1;font-weight:600}
+.stat span{font-size:13px;color:var(--mute)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.tools input[type=text]{max-width:280px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--panel);font-weight:600;white-space:nowrap;position:sticky;top:0}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.score{display:inline-block;min-width:42px;text-align:center;font-weight:700;border-radius:8px;padding:2px 8px;color:#fff}
+a{color:var(--link)}
+.chip{display:inline-block;background:var(--blue);color:#fff;text-decoration:none;border-radius:14px;padding:3px 9px;margin:0 4px 4px 0;font-weight:600;font-size:13px;white-space:nowrap}
+.chip.alt{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.why{color:var(--mute);font-size:12.5px;max-width:280px}
+.empty{padding:36px 16px;text-align:center;color:var(--mute)}
+.err{color:var(--bad);font-weight:600}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0"><div class="wrap">
+  <h1><span class="play" aria-hidden="true"></span>YouTube Lead Finder</h1>
+  <p class="lead">Paste a few podcasts you'd love to work with. The tool finds similar video podcasts on YouTube, scores them, and finds the LinkedIn of the host or team: first from their YouTube descriptions, then by searching Google for their public LinkedIn profile.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div class="grid">
+    <section class="card" aria-labelledby="h-busq">
+      <h2 id="h-busq">1. What to search</h2>
+      <label for="ex">Podcasts like these <span class="hint">(paste channel links, one per line)</span></label>
+      <textarea id="ex" style="min-height:96px">https://www.youtube.com/@AnthonyPompliano
+https://www.youtube.com/@philrosenn
+https://www.youtube.com/@NothingsOffTheTable</textarea>
+      <button id="exBtn" style="margin-top:10px">Get search topics from these podcasts</button>
+      <label for="kw">Search topics <span class="hint">(one per line; filled from your examples, or write your own)</span></label>
+      <textarea id="kw">finance podcast interview
+markets investing podcast
+bitcoin podcast interview
+business podcast interview
+entrepreneur life story podcast</textarea>
+      <div class="row">
+        <div><label for="minS">Min subscribers</label><input id="minS" type="number" value="5000" min="0" inputmode="numeric"></div>
+        <div><label for="maxS">Max subscribers</label><input id="maxS" type="number" value="2000000" min="0" inputmode="numeric"></div>
+      </div>
+      <label for="fit">Words that add points <span class="hint">(comma separated)</span></label>
+      <input id="fit" type="text" value="podcast, host, episode, founder, ceo, startup, entrepreneur, business, marketing, agency">
+      <label class="check"><input id="podOnly" type="checkbox" checked> Podcasts only (long interview episodes)</label>
+      <label class="check" style="margin-top:8px"><input id="onlyLi" type="checkbox"> Only keep channels with LinkedIn</label>
+      <button class="primary" id="go">Find leads</button>
+      <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+      <div id="log" role="status" aria-live="polite">Ready to search.</div>
+    </section>
+
+    <section class="card" aria-labelledby="h-key">
+      <h2 id="h-key">2. Your YouTube key</h2>
+      <label for="key">API key <span class="hint">(saved only in this browser)</span></label>
+      <input id="key" type="password" placeholder="AIza..." autocomplete="off">
+      <details style="margin-top:14px" id="howto">
+        <summary>How to get a free key (5 minutes)</summary>
+        <ol class="steps">
+          <li>Go to <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> with your Google account and create a project (any name).</li>
+          <li>Open <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> and click <b>Enable</b>.</li>
+          <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> → <b>Create credentials</b> → <b>API key</b>.</li>
+          <li>Copy the key and paste it above. No card or payment needed.</li>
+        </ol>
+      </details>
+      <p class="hint" style="margin-top:14px">Google gives you a free daily quota: about 60–80 topic searches. If it runs out, the tool keeps what it has and you continue tomorrow. Channels you've already seen are never repeated.</p>
+      <p class="hint" id="quota">Quota used this session: 0 / 10,000</p>
+
+      <h2 style="margin-top:26px">3. LinkedIn finder key</h2>
+      <label for="skey">Serper.dev key <span class="hint">(finds LinkedIn profiles through Google)</span></label>
+      <input id="skey" type="password" placeholder="Paste your Serper key" autocomplete="off">
+      <details style="margin-top:14px" id="howto2">
+        <summary>How to get it free (2 minutes)</summary>
+        <ol class="steps">
+          <li>Sign up at <a href="https://serper.dev/signup" target="_blank" rel="noopener">serper.dev</a> (Google sign-in works, no card).</li>
+          <li>Open <a href="https://serper.dev/api-keys" target="_blank" rel="noopener">API keys</a> and copy your key.</li>
+          <li>Paste it above. You get 2,500 free searches: enough for about 1,200 channels.</li>
+        </ol>
+      </details>
+      <label class="check"><input id="autoLi" type="checkbox" checked> Search Google for the LinkedIn when it's not in the description</label>
+      <p class="hint" id="squota">Google searches used this session: 0</p>
+    </section>
+  </div>
+
+  <section style="margin-top:34px" aria-labelledby="h-res">
+    <h2 id="h-res">4. Your leads</h2>
+    <div class="stats">
+      <div class="stat"><b id="sTotal">0</b><span>leads saved</span></div>
+      <div class="stat"><b id="sLi">0</b><span>with LinkedIn</span></div>
+      <div class="stat"><b id="sMail">0</b><span>with email</span></div>
+      <div class="stat"><b id="sHot">0</b><span>score 70+</span></div>
+    </div>
+    <div class="tools">
+      <input id="q" type="text" placeholder="Filter by name, country…" aria-label="Filter">
+      <label class="check" style="margin:0"><input id="fLi" type="checkbox"> LinkedIn only</label>
+      <button id="fill">Find missing LinkedIns</button>
+      <button id="csv">Download Excel (CSV)</button>
+      <button id="clear">Clear list</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Score</th><th>Channel</th><th>Subs</th><th>Videos/mo</th><th>Last video</th><th>Views/sub</th><th>Contact</th><th>Why</th></tr></thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+  </section>
+</div></main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const API = "https://www.googleapis.com/youtube/v3/";
+const BUDGET = 9500;
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem("ytl_"+k); return v==null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("ytl_"+k, JSON.stringify(v)); }catch(e){} }
+};
+let leads = store.get("leads", []);
+let seen = new Set(store.get("seen", []));
+let used = 0;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n||0).toLocaleString("en-US");
+
+// remember inputs
+for (const id of ["ex","kw","minS","maxS","fit","key","skey"]) {
+  const v = store.get("in_"+id, null); if (v != null) $(id).value = v;
+  $(id).addEventListener("input", () => store.set("in_"+id, $(id).value));
+}
+$("onlyLi").checked = store.get("in_onlyLi", false);
+$("podOnly").checked = store.get("in_podOnly", true);
+$("podOnly").addEventListener("change", () => store.set("in_podOnly", $("podOnly").checked));
+$("onlyLi").addEventListener("change", () => store.set("in_onlyLi", $("onlyLi").checked));
+if (!$("key").value) $("howto").open = true;
+if (!$("skey").value) $("howto2").open = true;
+$("autoLi").checked = store.get("in_autoLi", true);
+$("autoLi").addEventListener("change", () => store.set("in_autoLi", $("autoLi").checked));
+
+// ---------- contact extraction ----------
+const RX = {
+  li: /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/(?:in|company|pub)\/[A-Za-z0-9_\-%.]+\/?/gi,
+  mail: /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g,
+  x: /(?:https?:\/\/)?(?:www\.)?(?:twitter|x)\.com\/[A-Za-z0-9_]{1,15}\b/gi,
+  ig: /(?:https?:\/\/)?(?:www\.)?instagram\.com\/[A-Za-z0-9_.]+/gi,
+  url: /https?:\/\/[^\s<>"')\]]+/gi
+};
+const NOT_SITE = ["youtube.","youtu.be","linkedin.","twitter.","x.com","instagram.","facebook.","tiktok.","amzn.","amazon.","bit.ly","geni.us","spotify.","apple.com","patreon.","discord.","t.me","wa.me","google."];
+const norm = u => { u = u.trim().replace(/[\/.,;]+$/,""); return /^https?:/i.test(u) ? u : "https://"+u; };
+const uniq = a => [...new Set(a)];
+function contacts(texts){
+  const b = texts.filter(Boolean).join("\n");
+  const li = uniq((b.match(RX.li)||[]).map(norm));
+  const sites = [];
+  for (let u of (b.match(RX.url)||[])) {
+    u = u.replace(/[\/.,;]+$/,"");
+    if (NOT_SITE.some(d => u.toLowerCase().includes(d))) continue;
+    const root = (u.match(/^https?:\/\/[^\/]+/)||[""])[0];
+    if (root && !sites.includes(root)) sites.push(root);
+  }
+  return {
+    linkedin: li.filter(u => /\/(in|pub)\//i.test(u)),
+    linkedinCo: li.filter(u => /\/company\//i.test(u)),
+    email: uniq((b.match(RX.mail)||[]).map(e=>e.toLowerCase()).filter(e => !/\.(png|jpe?g|gif|webp)$/.test(e) && !e.includes("example.com"))),
+    web: sites.slice(0,2),
+    x: uniq((b.match(RX.x)||[]).map(norm)).slice(0,1),
+    ig: uniq((b.match(RX.ig)||[]).map(norm)).slice(0,1)
+  };
+}
+
+// ---------- API ----------
+class Quota extends Error {}
+async function api(ep, params, cost=1){
+  if (used + cost > BUDGET) throw new Quota("cupo");
+  params.key = $("key").value.trim();
+  const url = API + ep + "?" + new URLSearchParams(params);
+  let r;
+  try { r = await fetch(url); }
+  catch(e){ throw new Error("Couldn't connect to YouTube. Check your internet connection and open this file in Chrome."); }
+  used += cost; $("quota").textContent = `Quota used this session: ${fmt(used)} / 10,000`;
+  if (r.ok) return r.json();
+  const t = await r.text();
+  if (r.status === 403 && /quota/i.test(t)) throw new Quota("cupo");
+  if (r.status === 400 && /API key not valid|API_KEY_INVALID/i.test(t)) throw new Error("That API key isn't valid. Copy it again from Google Cloud.");
+  if (r.status === 403 && /has not been used|disabled|accessNotConfigured/i.test(t)) throw new Error("Enable \"YouTube Data API v3\" in your Google Cloud project (step 2 of the guide).");
+  if (r.status === 403 && /referer|restricted/i.test(t)) throw new Error("Your key has website restrictions. Remove them in Google Cloud → Credentials.");
+  throw new Error(`YouTube returned an error (${r.status}).`);
+}
+
+// ---------- LinkedIn finder (Google via Serper) ----------
+let sUsed = 0, serperDead = false;
+const STOP = new Set(["the","podcast","show","official","channel","tv","with","and","de","el","la","los","las","y","by","a","of","en","del","pod"]);
+const normTxt = t => String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
+const tokens = t => normTxt(t).split(" ").filter(w => w.length > 2 && !STOP.has(w));
+function hostName(texts){
+  const rx = /(?:hosted by|host(?:ed)?\s*:|\bhost|presented by|your host,?|i'?m|my name is|soy|presentado por|con tu anfitri[oó]n)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ'-]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ'-]+){1,2})/;
+  for (const t of texts){ const m = String(t||"").match(rx); if (m && !/^(The|This|In|On|Today|Our|My|And)\b/.test(m[1])) return m[1]; }
+  return "";
+}
+function personLike(name){
+  const n = String(name||"").trim();
+  return /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ'.-]+(?:\s[A-ZÁÉÍÓÚÑ][a-záéíóúñ'.-]+){1,2}$/.test(n) && !/\b(Podcast|Show|Daily|News|Media|TV|Radio|Club|Talks?|Network|Studios?|Official)\b/i.test(n);
+}
+const isoMin = d => { const m = String(d||"").match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return m ? (+m[1]||0)*60 + (+m[2]||0) + (+m[3]||0)/60 : 0; };
+const POD_RX = /\bpodcast|\bepisode\b|\bep\.?\s?\d+|#\d{1,4}\b|\binterview|\bconversation\b|\bft\.|\bfeat\.|\bw\/\s|\bsits down\b|\bjoins\b|\s\|\s/i;
+async function serper(q){
+  const k = $("skey").value.trim();
+  let r;
+  try { r = await fetch("https://google.serper.dev/search", {method:"POST", headers:{"X-API-KEY":k,"Content-Type":"application/json"}, body:JSON.stringify({q, num:10})}); }
+  catch(e){ serperDead = true; throw new Error("Couldn't reach Serper. Check your internet connection."); }
+  sUsed++; $("squota").textContent = `Google searches used this session: ${fmt(sUsed)}`;
+  if (r.status === 401 || r.status === 403){ serperDead = true; throw new Error("The Serper key isn't valid. Copy it again from serper.dev."); }
+  if (r.status === 400 && /credit|balance/i.test(await r.clone().text())){ serperDead = true; throw new Error("Your Serper free searches are used up."); }
+  if (!r.ok) return [];
+  return (await r.json()).organic || [];
+}
+async function findLinkedIn(L, host){
+  if (serperDead || !$("skey").value.trim()) return;
+  const chTok = tokens(L.name);
+  const hostTok = tokens(host);
+  const q = !host ? `site:linkedin.com/in "${L.name}"` : normTxt(host) === normTxt(L.name) ? `site:linkedin.com/in "${host}" podcast` : `site:linkedin.com/in "${host}" ${L.name}`;
+  let res = await serper(q);
+  const cands = [];
+  for (const o of res){
+    if (!/linkedin\.com\/in\//i.test(o.link||"")) continue;
+    const hay = normTxt((o.title||"")+" "+(o.snippet||""));
+    const chHits = chTok.filter(w => hay.includes(w)).length;
+    const chOk = chTok.length ? chHits >= Math.max(1, Math.ceil(chTok.length*0.67)) : false;
+    const hostOk = hostTok.length ? hostTok.every(w => hay.includes(w)) : false;
+    const person = String(o.title||"").split(/\s[-–|]\s/)[0].trim();
+    const headline = String(o.title||"").split(/\s[-–|]\s/).slice(1).filter(x=>!/linkedin/i.test(x)).join(" · ");
+    cands.push({url:o.link.split("?")[0], person, headline, sure: (host ? hostOk && (chOk || chHits>0 || normTxt(host)===normTxt(L.name)) : chOk) || (hostOk && chOk)});
+  }
+  cands.sort((a,b)=>b.sure-a.sure);
+  L.c.found = cands.filter(c=>c.sure).slice(0,2);
+  if (!L.c.found.length) L.c.maybe = cands.slice(0,2);
+  if (!L.c.found.length && !L.c.linkedinCo.length){
+    const co = await serper(`site:linkedin.com/company "${L.name}"`);
+    const hit = co.find(o => /linkedin\.com\/company\//i.test(o.link||"") && chTok.length && chTok.filter(w => normTxt(o.title).includes(w)).length >= Math.max(1, Math.ceil(chTok.length*0.67)));
+    if (hit) L.c.linkedinCo = [hit.link.split("?")[0]];
+  }
+}
+const hasLi = L => L.c.linkedin.length || (L.c.found||[]).length;
+
+// ---------- scoring ----------
+function score(L, fit){
+  let s = 0; const why = [];
+  const d = L.lastDays;
+  if (d !== null && d <= 14){ s+=25; why.push("active (<14 days)"); }
+  else if (d !== null && d <= 30){ s+=15; why.push("active (<30 days)"); }
+  else if (d === null || d > 60){ s-=40; why.push("inactive"); }
+  if (L.perMonth >= 4){ s+=15; why.push("4+ videos/mo"); } else if (L.perMonth >= 2){ s+=10; why.push("2+ videos/mo"); }
+  if (L.vps !== null && L.vps < .05){ s+=20; why.push("low views for its subs (thumbnail opportunity)"); }
+  else if (L.vps !== null && L.vps < .15){ s+=10; why.push("average views/sub"); }
+  if (L.c.linkedin.length){ s+=20; why.push("LinkedIn in description"); } else if ((L.c.found||[]).length){ s+=18; why.push("LinkedIn found on Google"); } else if ((L.c.maybe||[]).length){ s+=5; why.push("possible LinkedIn (check)"); }
+  if (L.c.email.length){ s+=10; why.push("has email"); }
+  if (L.c.web.length){ s+=5; why.push("has website"); }
+  if (L.ytPodcast){ s+=15; why.push("official YouTube podcast"); } else if (L.isPod){ s+=10; why.push(`podcast (~${L.medMin} min episodes)`); }
+  const txt = (L.name+" "+L.desc).toLowerCase();
+  const hits = fit.filter(k => txt.includes(k));
+  if (hits.length){ s += Math.min(20, 7*hits.length); why.push("fits: "+hits.slice(0,3).join(", ")); }
+  L.score = s; L.why = why.join(" · ");
+}
+
+// ---------- run ----------
+const log = (m, cls) => { $("log").innerHTML = cls ? `<span class="${cls}">${esc(m)}</span>` : esc(m); };
+const prog = p => $("prog").style.width = Math.round(p*100)+"%";
+
+async function run(){
+  const kws = $("kw").value.split("\n").map(s=>s.trim()).filter(Boolean);
+  const minS = +$("minS").value||0, maxS = +$("maxS").value||1e12;
+  const fit = $("fit").value.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean);
+  if (!$("key").value.trim()){ log("Paste your YouTube key first (box 2).","err"); $("howto").open = true; $("key").focus(); return; }
+  if (!kws.length){ log("Add at least one video topic.","err"); return; }
+  $("go").disabled = true; prog(0);
+  const after = new Date(Date.now()-60*864e5).toISOString().replace(/\.\d+Z$/,"Z");
+  let found = [], added = 0, stopped = false;
+  try {
+    for (let i=0;i<kws.length;i++){
+      log(`Searching "${kws[i]}" (${i+1}/${kws.length})…`);
+      const r = await api("search", Object.assign({part:"snippet", q:kws[i], type:"video", maxResults:50, publishedAfter:after}, $("podOnly").checked ? {videoDuration:"long"} : {}), 100);
+      for (const it of r.items||[]){ const id = it.snippet.channelId; if (!seen.has(id) && !found.includes(id)) found.push(id); }
+      prog((i+1)/kws.length*.3);
+    }
+    log(`${found.length} new channels. Checking each one…`);
+    let chans = [];
+    for (let i=0;i<found.length;i+=50){
+      const r = await api("channels", {part:"snippet,statistics,contentDetails", id:found.slice(i,i+50).join(",")});
+      for (const c of r.items||[]){
+        const subs = c.statistics.hiddenSubscriberCount ? 0 : +c.statistics.subscriberCount||0;
+        if (subs >= minS && subs <= maxS) chans.push(c);
+      }
+    }
+    let done = 0;
+    const work = async c => {
+      let vids = [];
+      const up = c.contentDetails?.relatedPlaylists?.uploads;
+      if (up){
+        try{
+          const pl = await api("playlistItems", {part:"contentDetails", playlistId:up, maxResults:15});
+          const ids = (pl.items||[]).map(x=>x.contentDetails.videoId);
+          if (ids.length) vids = (await api("videos", {part:"snippet,statistics,contentDetails", id:ids.join(",")})).items||[];
+        }catch(e){ if (e instanceof Quota) throw e; }
+      }
+      // podcast detection
+      const mins = vids.map(v=>isoMin(v.contentDetails?.duration)).filter(m=>m>0).sort((a,b)=>a-b);
+      const medMin = mins.length ? mins[Math.floor(mins.length/2)] : 0;
+      const sigShare = vids.length ? vids.filter(v=>POD_RX.test(v.snippet.title+" "+String(v.snippet.description).slice(0,400))).length / vids.length : 0;
+      let ytPodcast = false;
+      if ($("podOnly").checked && medMin >= 15){
+        try{
+          const pls = await api("playlists", {part:"status,snippet", channelId:c.id, maxResults:50});
+          ytPodcast = (pls.items||[]).some(p => p.status?.podcastStatus === "enabled");
+        }catch(e){ if (e instanceof Quota) throw e; }
+      }
+      const chanPod = /podcast/i.test(c.snippet.title+" "+c.snippet.description);
+      const isPod = ytPodcast || (medMin >= 20 && (sigShare >= 0.4 || chanPod)) || (medMin >= 30 && sigShare >= 0.2);
+      if ($("podOnly").checked && !isPod){ seen.add(c.id); done++; prog(.3 + done/chans.length*.7); log(`Checked ${done}/${chans.length} channels · ${added} new leads`); return; }
+      const now = Date.now();
+      const dates = vids.map(v=>Date.parse(v.snippet.publishedAt)).sort((a,b)=>b-a);
+      const views = vids.map(v=>+v.statistics?.viewCount||0);
+      const subs = +c.statistics.subscriberCount||0;
+      const avg = views.length ? Math.round(views.reduce((a,b)=>a+b,0)/views.length) : 0;
+      const L = {
+        id:c.id, name:c.snippet.title, handle:c.snippet.customUrl||"", country:c.snippet.country||"",
+        desc:c.snippet.description||"", subs,
+        lastDays: dates.length ? Math.floor((now-dates[0])/864e5) : null,
+        perMonth: dates.filter(d=>now-d<=30*864e5).length,
+        avg, vps: subs ? Math.round(avg/subs*1000)/1000 : null,
+        latest: vids[0] ? {t:vids[0].snippet.title, id:vids[0].id} : null,
+        isPod, ytPodcast, medMin: Math.round(medMin),
+        c: contacts([c.snippet.description, ...vids.map(v=>v.snippet.description)]),
+        date: new Date().toISOString().slice(0,10)
+      };
+      L.host = personLike(c.snippet.title) ? c.snippet.title.trim() : hostName([c.snippet.description, ...vids.map(v=>v.snippet.description)]);
+      score(L, fit);
+      if (L.score >= 20 && !L.c.linkedin.length && $("autoLi").checked && $("skey").value.trim() && !serperDead){
+        try { await findLinkedIn(L, L.host); score(L, fit); }
+        catch(e){ log(e.message, "err"); }
+      }
+      seen.add(c.id);
+      if (L.score >= 20 && (!$("onlyLi").checked || hasLi(L))){ L.desc = L.desc.slice(0,300); leads.push(L); added++; }
+      done++; prog(.3 + done/chans.length*.7);
+      log(`Checked ${done}/${chans.length} channels · ${added} new leads`);
+    };
+    for (let i=0;i<chans.length;i+=3) await Promise.all(chans.slice(i,i+3).map(work));
+    found.forEach(id=>seen.add(id));
+    prog(1);
+    if (!serperDead) log(`Done: ${added} new leads from ${chans.length} channels in your subscriber range.`);
+  } catch(e){
+    stopped = true;
+    if (e instanceof Quota) log(`Today's free quota is used up. ${added} new leads saved; come back tomorrow to continue.`, "err");
+    else log(e.message, "err");
+  } finally {
+    leads.sort((a,b)=>b.score-a.score);
+    store.set("leads", leads); store.set("seen", [...seen]);
+    render(); $("go").disabled = false;
+  }
+}
+
+// ---------- render ----------
+function filtered(){
+  const q = $("q").value.trim().toLowerCase();
+  return leads.filter(L => (!$("fLi").checked || hasLi(L)) &&
+    (!q || (L.name+" "+L.country+" "+L.handle).toLowerCase().includes(q)));
+}
+const scoreColor = s => s>=70 ? "var(--blue)" : s>=45 ? "var(--good)" : "var(--warn)";
+function render(){
+  $("sTotal").textContent = fmt(leads.length);
+  $("sLi").textContent = fmt(leads.filter(hasLi).length);
+  $("sMail").textContent = fmt(leads.filter(L=>L.c.email.length).length);
+  $("sHot").textContent = fmt(leads.filter(L=>L.score>=70).length);
+  const rows = filtered();
+  if (!rows.length){ $("tb").innerHTML = `<tr><td colspan="8" class="empty">${leads.length ? "No leads match the filter." : "No leads yet. Fill in steps 1 and 2 and click Find leads."}</td></tr>`; return; }
+  $("tb").innerHTML = rows.map(L => {
+    const yt = L.handle ? `https://www.youtube.com/${encodeURIComponent(L.handle).replace(/%40/g,"@")}` : `https://www.youtube.com/channel/${encodeURIComponent(L.id)}`;
+    const ct = [
+      ...L.c.linkedin.map(u=>`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener">LinkedIn</a>`),
+      ...(L.c.found||[]).map(f=>`<a class="chip" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.headline)}">LinkedIn · ${esc(f.person)}</a>`),
+      ...(L.c.maybe||[]).map(f=>`<a class="chip alt" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.headline)}">Maybe: ${esc(f.person)}</a>`),
+      ...L.c.linkedinCo.map(u=>`<a class="chip alt" href="${esc(u)}" target="_blank" rel="noopener">LinkedIn company</a>`),
+      ...L.c.email.map(e=>`<div>${esc(e)}</div>`),
+      ...L.c.web.map(u=>`<a class="chip alt" href="${esc(u)}" target="_blank" rel="noopener">Website</a>`),
+      ...L.c.x.map(u=>`<a class="chip alt" href="${esc(u)}" target="_blank" rel="noopener">X</a>`),
+      ...L.c.ig.map(u=>`<a class="chip alt" href="${esc(u)}" target="_blank" rel="noopener">Instagram</a>`),
+      `<a class="chip alt" href="${esc(yt)}/about" target="_blank" rel="noopener">See email on YouTube</a>`
+    ].join("");
+    return `<tr>
+      <td><span class="score" style="background:${scoreColor(L.score)};color:${L.score>=45&&L.score<70?"var(--bg)":"#fff"}">${esc(L.score)}</span></td>
+      <td><a href="${esc(yt)}" target="_blank" rel="noopener"><b>${esc(L.name)}</b></a><div class="hint">${[L.host ? "Host: "+esc(L.host) : "", esc(L.country), L.latest ? esc(L.latest.t.slice(0,60)) : ""].filter(Boolean).join(" · ")}</div></td>
+      <td class="n">${fmt(L.subs)}</td>
+      <td class="n">${esc(L.perMonth)}</td>
+      <td class="n">${L.lastDays===null ? "—" : esc(L.lastDays)+"d ago"}</td>
+      <td class="n">${L.vps===null ? "—" : esc(L.vps.toLocaleString("en-US"))}</td>
+      <td style="min-width:180px">${ct}</td>
+      <td class="why">${esc(L.why)}</td>
+    </tr>`;
+  }).join("");
+}
+
+// ---------- export ----------
+function csv(){
+  const rows = filtered();
+  if (!rows.length){ log("No leads to download yet.","err"); return; }
+  const head = ["Score","Channel","URL","Country","Subscribers","Videos last 30 days","Days since last video","Avg views","Views per sub","LinkedIn (description)","LinkedIn (Google)","Person","Headline","Possible LinkedIn (check)","LinkedIn company","Email","Website","X","Instagram","Latest video","Reasons","Found on"];
+  const cell = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
+  const lines = rows.map(L => [L.score, L.name, L.handle ? "https://www.youtube.com/"+L.handle : "https://www.youtube.com/channel/"+L.id, L.country, L.subs, L.perMonth, L.lastDays ?? "", L.avg, L.vps ?? "",
+    L.c.linkedin.join(" | "), (L.c.found||[]).map(f=>f.url).join(" | "), (L.c.found||[]).map(f=>f.person).join(" | ") || L.host || "", (L.c.found||[]).map(f=>f.headline).join(" | "), (L.c.maybe||[]).map(f=>f.url+" ("+f.person+")").join(" | "), L.c.linkedinCo.join(" | "), L.c.email.join(" | "), L.c.web.join(" | "), L.c.x.join(" | "), L.c.ig.join(" | "),
+    L.latest ? L.latest.t : "", L.why, L.date].map(cell).join(","));
+  const blob = new Blob(["﻿" + [head.map(cell).join(","), ...lines].join("\r\n")], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `youtube-leads-${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+}
+
+async function topicsFromExamples(){
+  const lines = $("ex").value.split("\n").map(s=>s.trim()).filter(Boolean);
+  if (!$("key").value.trim()){ log("Paste your YouTube key first (box 2).","err"); $("howto").open = true; return; }
+  if (!lines.length){ log("Paste at least one podcast link.","err"); return; }
+  $("exBtn").disabled = true; log("Reading your example podcasts…");
+  const counts = new Map(), skip = new Set(); const names = [];
+  try{
+    for (const line of lines){
+      const h = (line.match(/@([A-Za-z0-9._-]+)/)||[])[1], id = (line.match(/channel\/(UC[\w-]{20,})/)||[])[1];
+      if (!h && !id) continue;
+      const r = await api("channels", Object.assign({part:"snippet,contentDetails"}, h ? {forHandle:"@"+h} : {id}));
+      const c = (r.items||[])[0]; if (!c) continue;
+      names.push(c.snippet.title); tokens(c.snippet.title).forEach(w=>skip.add(w));
+      const pl = await api("playlistItems", {part:"contentDetails", playlistId:c.contentDetails.relatedPlaylists.uploads, maxResults:25});
+      const ids = (pl.items||[]).map(x=>x.contentDetails.videoId);
+      if (!ids.length) continue;
+      const v = await api("videos", {part:"snippet", id:ids.join(",")});
+      const seenHere = new Set();
+      for (const it of v.items||[]) for (const t of it.snippet.tags||[]){
+        const k = normTxt(t); if (!k || k.split(" ").length > 4 || seenHere.has(k)) continue;
+        seenHere.add(k); counts.set(k, (counts.get(k)||0) + 1);
+      }
+    }
+    const good = [...counts.entries()]
+      .filter(([k]) => !tokens(k).some(w=>[...skip].some(x=>x.startsWith(w)||w.startsWith(x))) && !/\b(news|today|live|2\d{3}|youtube|shorts?)\b/.test(k) && k.length > 3)
+      .sort((a,b)=> b[1]-a[1] || b[0].split(" ").length - a[0].split(" ").length)
+      .slice(0,8).map(([k]) => /podcast/.test(k) ? k : k+" podcast");
+    if (!good.length){ log(`Read ${names.length} podcasts but they use no tags. Keep the topics below or write your own.`); return; }
+    $("kw").value = good.join("\n"); store.set("in_kw", $("kw").value);
+    log(`Topics taken from ${names.join(", ")}. Edit them if you like, then click Find leads.`);
+  }catch(e){ log(e instanceof Quota ? "Today's free quota is used up." : e.message, "err"); }
+  finally{ $("exBtn").disabled = false; }
+}
+$("exBtn").addEventListener("click", topicsFromExamples);
+
+async function fillMissing(){
+  if (!$("skey").value.trim()){ log("Paste your Serper key first (box 3).","err"); $("howto2").open = true; $("skey").focus(); return; }
+  const fit = $("fit").value.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const todo = leads.filter(L => !L.c.linkedin.length && !(L.c.found||[]).length && !L.liChecked);
+  if (!todo.length){ log("Every lead has already been checked for LinkedIn."); return; }
+  $("fill").disabled = $("go").disabled = true; serperDead = false;
+  let n = 0, hits = 0;
+  try {
+    for (const L of todo){
+      await findLinkedIn(L, L.host||""); L.liChecked = true; score(L, fit);
+      if ((L.c.found||[]).length) hits++;
+      n++; prog(n/todo.length); log(`Searched ${n}/${todo.length} · ${hits} LinkedIns found`);
+      if (serperDead) break;
+    }
+    if (!serperDead) log(`Done: found ${hits} LinkedIn profiles for ${todo.length} leads.`);
+  } catch(e){ log(e.message, "err"); }
+  leads.sort((a,b)=>b.score-a.score); store.set("leads", leads); render();
+  $("fill").disabled = $("go").disabled = false;
+}
+$("fill").addEventListener("click", fillMissing);
+
+let clearArmed = false;
+$("clear").addEventListener("click", () => {
+  if (!clearArmed){ clearArmed = true; $("clear").textContent = "Sure? Click again"; setTimeout(()=>{ clearArmed=false; $("clear").textContent="Clear list"; }, 4000); return; }
+  leads = []; seen = new Set(); store.set("leads", []); store.set("seen", []);
+  clearArmed = false; $("clear").textContent = "Clear list"; render(); log("List cleared.");
+});
+$("go").addEventListener("click", run);
+$("csv").addEventListener("click", csv);
+$("q").addEventListener("input", render);
+$("fLi").addEventListener("change", render);
+render();
+}
+</script>
+</body>
+</html>
